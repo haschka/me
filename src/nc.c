@@ -162,6 +162,14 @@ struct me_forward {
     double t_mm, t_exp, t_rec, t_attn, t_conv; /* profile: dense walks, expert walks, recurrence, attention, activation conversion */
     me_progress_cb prog; void *prog_user;
     void (*progf)(void *, long, long); void *progf_user;
+    /* The prompt in flight, while one is: progf reports tokens of it, layer by layer,
+     * and nothing else does - a speculation window is a multi-row pass too, and it is
+     * the answer being written, not a prompt being read. pf_cum is where each layer
+     * ends, in ten-thousandths of the last chunk's time, so a layer with 512 experts
+     * moves the bar further than one with no feed-forward at all. */
+    long pf_base, pf_total;
+    int pf_have;
+    int pf_cum[NC_MAXL];
     unsigned variant;
     int profile;
 };
@@ -1937,8 +1945,12 @@ static int run_rows_emb(me_forward *f, const int *tok, const int *seq, int T, co
     }
     const double tstart = nowd();
     double t0 = tstart;
+    const int pf_on = f->progf && f->pf_total > 0 && T > 1;
+    double pf_t[NC_MAXL + 1];
     embed_rows(f, tok, emb);
     prof(f, ME_ST_EMBED, &t0);
+    if (pf_on)
+        pf_t[0] = nowd();
     for (int il = 0; il < f->nl; il++) {
         const nc_layer *L = &f->L[il];
         hc_read(f, L->hc_attn_read, L->attn_norm, f->x);
@@ -1961,8 +1973,21 @@ static int run_rows_emb(me_forward *f, const int *tok, const int *seq, int T, co
             hc_write(f, L->hc_ffn_mix, L->hc_ffn_write, f->ffo);
             prof(f, ME_ST_HC_FFN, &t0);
         }
-        if (f->progf && T > 1)
-            f->progf(f->progf_user, il + 1, f->nl);
+        if (pf_on) {
+            pf_t[il + 1] = nowd();
+            const long part = f->pf_have ? (long)T * f->pf_cum[il] / 10000
+                                         : (long)T * (long)(il + 1) / (long)f->nl;
+            f->progf(f->progf_user, f->pf_base + part, f->pf_total);
+        }
+    }
+    if (pf_on) {
+        const double span = pf_t[f->nl] - pf_t[0];
+        if (span > 0.0) {
+            for (int il = 0; il < f->nl; il++)
+                f->pf_cum[il] = (int)((pf_t[il + 1] - pf_t[0]) / span * 10000.0 + 0.5);
+            f->pf_cum[f->nl - 1] = 10000;
+            f->pf_have = 1;
+        }
     }
     /* the head's input, every row */
     hc_read(f, f->head_read, f->out_norm, f->hfin);
@@ -2144,11 +2169,15 @@ static int prefill_emb(me_forward *f, int s, const int *tokens, long n, float *l
     const int W = f->Tmax;
     for (long done = 0; done < n;) {
         const int T = (int)(n - done < W ? n - done : W);
+        f->pf_base = done;
+        f->pf_total = n;
         int rc = run_rows_emb(f, tokens + done, seq, T, emb ? emb + done : NULL);
+        f->pf_total = 0;
         if (rc)
             return rc;
         done += T;
-        if (f->prog && f->prog(f->prog_user, done, n))
+        /* after the chunk, so a hook hears tokens that are fed, and not after the last */
+        if (f->prog && done < n && f->prog(f->prog_user, done, n))
             return -4;
     }
     return logits_out ? head_rows(f, f->T - 1, 1, logits_out) : 0;

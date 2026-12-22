@@ -1000,7 +1000,9 @@ static int frame(char out[][LINE_CHARS], int width, int budget) {
     const double ing_secs = (it1 > 0.0 ? it1 : tnow) - t0;
     const long ing_read = (it1 > 0.0 ? ilast : done) - base;
     const double ing_avg = t0 > 0 && ing_secs > 0.05 && ing_read > 0 ? ing_read / ing_secs : 0.0;
-    const double emit_avg = emit > 1 && et1 > et0 ? (double)(emit - 1) / (et1 - et0) : 0.0;
+    /* Not over less than a quarter of a second: speculation hands over up to four tokens
+     * at once, and two of them a microsecond apart are not a rate of a million a second. */
+    const double emit_avg = emit > 1 && et1 - et0 >= 0.25 ? (double)(emit - 1) / (et1 - et0) : 0.0;
     if (tnow - s_shown >= RATE_HOLD || s_shown == 0.0) {
         s_shown = tnow;
         const double ir = phase == INGESTING && ing_win > 0.0 ? ing_win : ing_avg;
@@ -1020,7 +1022,10 @@ static int frame(char out[][LINE_CHARS], int width, int budget) {
             snprintf(s_ing, sizeof s_ing, "  -.- tok/s");
         }
         const double er = phase == EMITTING && emit_win > 0.0 ? emit_win : emit_avg;
-        snprintf(s_emit, sizeof s_emit, "%5.1f tok/s", er);
+        if (er > 0.0)
+            snprintf(s_emit, sizeof s_emit, "%5.1f tok/s", er < 99999.0 ? er : 99999.0);
+        else
+            snprintf(s_emit, sizeof s_emit, "  -.- tok/s");
     }
 
     char up[32], elh[32], a[24], b[24], h2[24], u[24], e2[24], s2[24], cb[24];
