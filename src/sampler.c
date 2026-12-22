@@ -7,8 +7,8 @@
 
    The shape that falls out of that is one pass with a bounded min-heap of the
    current best k, then the nucleus inside those k. top-k is the cheaper filter
-   to compute and the one the checkpoint ships a default for (top_k 20,
-   top_p 0.95, temp 1.0 in general.sampling.*), so it runs first and reduces
+   to compute (Qwen's checkpoints ship top_k 20 in general.sampling.*; this one
+   ships none, temp 1.0, top_p 1.0 and min_p 0.005), so it runs first and reduces
    the vocabulary to a list that can be sorted by hand. That heap ranks logits
    rather than probabilities, which is exact because exp is monotone and is what
    keeps the vocabulary's exponentials out of the pass entirely (see me_sample).
@@ -40,8 +40,11 @@
 void me_sampler_opts_from_model(me_model *m, me_sampler_opts *o) {
     long long k;
     double d;
-    o->top_k = 20;
-    o->top_p = 0.95f;
+    /* A key the file does not carry is a filter its authors did not ask for: off.
+     * (qe2's top_k 20 and top_p 0.95 were Qwen's own values; Mistral's card asks for
+     * temp 1.0, top_p 1.0, min_p 0.005 and no top-k, which is what this file says.) */
+    o->top_k = 0;
+    o->top_p = 1.0f;
     o->temp = 1.0f;
     o->min_p = 0.0f;
     o->seed = 0;

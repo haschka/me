@@ -462,8 +462,8 @@ int main(void) {
         me_sampler_opts o;
         me_sampler_opts_from_model(NULL, &o);
         check(o.min_p == 0.0f, "a model that says nothing leaves min_p off");
-        check(o.top_k == 20 && o.top_p == 0.95f && o.temp == 1.0f,
-              "and the documented defaults for the rest");
+        check(o.top_k == 0 && o.top_p == 1.0f && o.temp == 1.0f,
+              "and top_k and top_p too, at temperature 1");
     }
 
     /* ---- degenerate inputs ---- */
