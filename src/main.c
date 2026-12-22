@@ -42,6 +42,10 @@ static void usage(const char *argv0) {
            "                      reading the disk. mmap is refused except with --report\n"
            "  --id NAME           model id reported to clients\n"
            "  --port N            listen port (default 8080)\n"
+           "  --host ADDR         address or name to listen on: 127.0.0.1, ::1 or [::1],\n"
+           "                      localhost, a LAN address (default: every interface,\n"
+           "                      IPv4 and IPv6; a name binds its first IPv4 address,\n"
+           "                      else its first IPv6 one)\n"
            "  --threads N         pool threads (default: every core but one)\n"
            "  --ctx N             tokens of context per request (default: the trained\n"
            "                      window, 1048576; about 13.5 KiB of cache a token,\n"
@@ -125,6 +129,8 @@ int main(int argc, char **argv) {
             as_str = &o.engine.id;
         else if (!strcmp(a, "--port"))
             as_int = &o.port;
+        else if (!strcmp(a, "--host"))
+            as_str = &o.bind_addr;
         else if (!strcmp(a, "--threads"))
             as_int = &o.engine.n_threads;
         else if (!strcmp(a, "--walk-threads"))

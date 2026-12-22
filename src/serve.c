@@ -30,6 +30,7 @@
 #include "tui.h"
 
 #include <errno.h>
+#include <netdb.h>
 #include <inttypes.h>
 /* The counters are `_Atomic uint64_t`, and GCC's `__atomic_add_fetch` builtin takes that type while
  * clang's refuses it; the C11 spelling is the one both accept, and a server that
@@ -1682,6 +1683,7 @@ int me_serve(const me_serve_opts *opts) {
         fprintf(stderr, "me: %s\n", st.info.why);
 
     me_http_opts ho = { .port = o.port,
+                        .host = o.bind_addr,
                         .max_conns = o.max_conns,
                         .max_body = 64u << 20,
                         .idle_secs = 600 };
@@ -1693,11 +1695,16 @@ int me_serve(const me_serve_opts *opts) {
     sigaction(SIGTERM, &sa, NULL);
     int lfd = me_http_listen(&ho);
     if (lfd < 0) {
-        fprintf(stderr, "listen :%d: %s\n", o.port, strerror(errno));
+        fprintf(stderr, "listen %s%s:%d: %s\n", o.bind_addr && strchr(o.bind_addr, ':') &&
+                o.bind_addr[0] != '[' ? "[" : "", o.bind_addr ? o.bind_addr : "", o.port,
+                strerror(errno));
         me_engine_close(eng);
         return 1;
     }
-    fprintf(stderr, "me: listening on :%d\n", o.port);
+    char where[NI_MAXHOST + 16];
+    me_http_bound(lfd, where, sizeof where);
+    fprintf(stderr, "me: listening on %s%s\n", where,
+            where[0] == ':' ? " (every interface)" : "");
     /* The banner above scrolls away as soon as a panel redraws, so the panel gets
      * the sentence it repeats instead: which model, how big a window, where the
      * bytes are. A status line that cannot say what it is watching is guesswork. */
@@ -1745,10 +1752,10 @@ int me_serve(const me_serve_opts *opts) {
         /* An id that says something the name does not (a client's own model id, or the
          * selftest's) leads, as it always did, so a narrow panel cuts the tail and not it. */
         /* Fast mode is not the reference model, so the panel says which one it is. */
-        snprintf(head, sizeof head, "%s%s%s%s%s%s \xc2\xb7 %s ctx \xc2\xb7 %s \xc2\xb7 :%d",
+        snprintf(head, sizeof head, "%s%s%s%s%s%s \xc2\xb7 %s ctx \xc2\xb7 %s \xc2\xb7 %s",
                  id_same ? "" : st.info.id, id_same ? "" : " \xc2\xb7 ", name,
                  qt[0] ? " \xc2\xb7 " : "", qt, o.fast ? " \xc2\xb7 fast" : "", ctxs,
-                 st.info.stage, o.port);
+                 st.info.stage, where);
         me_ui_start(o.ui, head);
         /* The second row of the panel, and deliberately the file's own name rather
          * than its path: a long path on a status row is a path that gets cut in half

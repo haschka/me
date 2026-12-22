@@ -47,6 +47,8 @@ typedef int (*me_http_handler)(me_http_conn *c, const me_http_req *req, void *ct
 
 typedef struct {
     int port;
+    const char *host; /* address or name to bind; NULL, "" or "*" = every interface,
+                       * dual-stack. See me_http_listen. */
     int max_conns;   /* handler threads; over the cap answers 503 */
     int backlog;
     size_t max_head; /* request line + headers */
@@ -69,6 +71,9 @@ typedef struct {
 void me_http_opts_default(me_http_opts *o);
 
 int me_http_listen(const me_http_opts *o); /* fd or -1, errno set */
+/* What the listener is bound to, as a client writes it: ":8080" for every interface,
+ * "127.0.0.1:8080", "[::1]:8080". 0, or -1 with "?" in buf. */
+int me_http_bound(int lfd, char *buf, size_t n);
 /* Accepts until the listening socket is closed, me_http_stop is set, or the
  * listener is broken. Blocks. Returns 0 when it stopped on request. */
 int me_http_serve(int lfd, me_http_handler h, void *ctx, const me_http_opts *o);

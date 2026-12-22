@@ -132,6 +132,7 @@ A nuclear-agent endpoint for it:
 ```
 
 Switches: `ME_DENSE=q8s` (default) / `q8` / `bf16`, `ME_DRAFT_HEAD=q8`, `ME_DRAFT_PMIN`,
+`--host ADDR` (`127.0.0.1`, `::1`, a LAN address; default every interface, IPv4 and IPv6),
 `--spec-k`, `--ctx` (default 1048576, the trained window; about 14 GiB of cache), `--batch N`. `--help`
 has the rest.
 
